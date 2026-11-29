@@ -8,12 +8,12 @@ export const registerBody = z.object({
 });
 
 export const loginBody = z.object({
-  username: z.string().min(1),
-  password: z.string().min(1),
+  username: z.string(),
+  password: z.string(),
 });
 
 export const refreshBody = z.object({
-  refreshToken: z.string().min(1),
+  refreshToken: z.string(),
 });
 
 export type RegisterInput = z.infer<typeof registerBody>;

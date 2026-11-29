@@ -8,9 +8,17 @@ const { request, register, credentials, database } = apiFixture();
 
 test("register validates input, hashes the password and issues both tokens", async () => {
   const input = credentials("register");
-  const invalid = await request("/auth/register", "POST", { ...input, email: "invalid" });
-  assert.equal(invalid.status, 400);
-  assert.deepEqual(invalid.data.details.body[0].path, ["email"]);
+  for (const [field, value] of [
+    ["username", "ab"],
+    ["username", "a".repeat(31)],
+    ["email", "invalid"],
+    ["password", "short"],
+    ["name", "A"],
+  ]) {
+    const invalid = await request("/auth/register", "POST", { ...input, [field]: value });
+    assert.equal(invalid.status, 400);
+    assert.deepEqual(invalid.data.details.body[0].path, [field]);
+  }
 
   const { user, accessToken, refreshToken } = await register("register");
   const { password, ...profile } = input;
@@ -52,7 +60,12 @@ test("simultaneous registrations with the same credentials yield one conflict", 
 test("login replaces the old refresh token and uses one invalid-credentials response", async () => {
   const account = await register("login");
   const { username, password } = credentials("login");
-  for (const input of [{ username, password: "wrong" }, { username: "missing", password }]) {
+  for (const input of [
+    { username, password: "wrong" },
+    { username, password: "" },
+    { username: "missing", password },
+    { username: "", password },
+  ]) {
     const invalid = await request("/auth/login", "POST", input);
     assert.equal(invalid.status, 401);
     assert.deepEqual(invalid.data, { error: "Invalid credentials" });
@@ -67,9 +80,34 @@ test("login replaces the old refresh token and uses one invalid-credentials resp
   assert.equal((await request("/auth/refresh", "POST", { refreshToken: result.data.refreshToken })).status, 200);
 });
 
-test("refresh rotates once, even when requests arrive together", async () => {
-  const { accessToken, refreshToken } = await register("refresh");
-  for (const invalid of [accessToken, "bad-token"]) {
+test("login checks the full password when it exceeds bcrypt's input limit", async () => {
+  const input = credentials("long");
+  const prefix = "ї".repeat(36);
+  const password = prefix + "-correct";
+  const created = await request("/auth/register", "POST", { ...input, password });
+  assert.equal(created.status, 201);
+  const { id } = created.data.user;
+  const saved = await database().user.findUniqueOrThrow({ where: { id } });
+  assert.match(saved.password, /^\$2[ab]\$/);
+  assert.equal(saved.passwordPrehashed, true);
+
+  const { username } = input;
+  assert.equal((await request("/auth/login", "POST", { username, password })).status, 200);
+  for (const wrong of [prefix, prefix + "-wrong"]) {
+    const rejected = await request("/auth/login", "POST", { username, password: wrong });
+    assert.equal(rejected.status, 401);
+    assert.deepEqual(rejected.data, { error: "Invalid credentials" });
+  }
+});
+
+test("refresh replaces the database record once, even when requests arrive together", async () => {
+  const { accessToken, refreshToken, user } = await register("refresh");
+  const previous = await database().refreshToken.findUniqueOrThrow({ where: { token: refreshToken } });
+  const expired = jwt.sign({ kind: "refresh" }, testSecret, {
+    subject: String(user.id),
+    expiresIn: -1,
+  });
+  for (const invalid of [accessToken, expired, "bad-token", ""]) {
     assert.equal((await request("/auth/refresh", "POST", { refreshToken: invalid })).status, 401);
   }
 
@@ -82,6 +120,9 @@ test("refresh rotates once, even when requests arrive together", async () => {
   assert.deepEqual(Object.keys(success).sort(), ["accessToken", "refreshToken"]);
   assert.notEqual(success.accessToken, accessToken);
   assert.notEqual(success.refreshToken, refreshToken);
+  assert.equal(await database().refreshToken.findUnique({ where: { id: previous.id } }), null);
+  const replacement = await database().refreshToken.findUniqueOrThrow({ where: { token: success.refreshToken } });
+  assert.equal(replacement.userId, user.id);
   assert.equal((await request("/auth/refresh", "POST", { refreshToken })).status, 401);
   assert.equal((await request("/auth/me", "GET", undefined, success.accessToken)).status, 200);
 });

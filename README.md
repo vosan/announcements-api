@@ -4,7 +4,7 @@ A JSON API for an announcements board. Built from the [GoIT starter](https://git
 
 ## Run locally
 
-Use Node.js 22.12 or later and PostgreSQL. Create an empty development database first.
+Use Node.js 22.12 or later and PostgreSQL. Create an empty UTF-8 development database with a locale that supports case-insensitive Ukrainian text.
 
 ```sh
 npm ci
@@ -25,7 +25,7 @@ Send an access token as `Authorization: Bearer <accessToken>` to post, edit, del
 
 ## Run the checks
 
-Use a separate PostgreSQL database with a UTF-8 locale that supports case-insensitive Ukrainian text. Replace the connection string with the one for your test database.
+Use a separate PostgreSQL database with the same locale. Replace the connection string with the one for your test database.
 
 ```sh
 export TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/announcements_test

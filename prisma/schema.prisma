@@ -15,14 +15,15 @@ enum Category {
 }
 
 model User {
-  id            Int            @id @default(autoincrement())
-  username      String         @unique
-  email         String         @unique
-  password      String
-  name          String
-  createdAt     DateTime       @default(now())
-  refreshToken  RefreshToken?
-  announcements Announcement[]
+  id                Int            @id @default(autoincrement())
+  username          String         @unique
+  email             String         @unique
+  password          String
+  passwordPrehashed Boolean        @default(false)
+  name              String
+  createdAt         DateTime       @default(now())
+  refreshToken      RefreshToken?
+  announcements     Announcement[]
 }
 
 model RefreshToken {

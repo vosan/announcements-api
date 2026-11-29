@@ -16,12 +16,14 @@ test("create and detail return the authenticated author and validate input", asy
   const other = await register("other");
   assert.equal((await request("/announcements", "POST", details)).status, 401);
 
-  for (const [field, value] of Object.entries({
-    title: "Bike",
-    description: "Short",
-    price: 0,
-    category: "unknown",
-  })) {
+  for (const [field, value] of [
+    ["title", "Bike"],
+    ["title", "B".repeat(51)],
+    ["description", "Short"],
+    ["price", 0],
+    ["price", "10"],
+    ["category", "unknown"],
+  ]) {
     const invalid = await request("/announcements", "POST", {
       ...details,
       [field]: value,
@@ -101,6 +103,13 @@ test("list searches titles, sorts results and paginates matching rows", async ()
   assert.equal(unmatched.status, 201);
 
   const path = "/announcements?search=" + search.toUpperCase();
+  const unfiltered = await request("/announcements");
+  const emptySearch = await request("/announcements?search=");
+  assert.equal(unfiltered.status, 200);
+  assert.equal(emptySearch.status, 200);
+  assert.ok(unfiltered.data.pagination.total >= 12);
+  assert.deepEqual(emptySearch.data, unfiltered.data);
+
   const newest = await request(path);
   assert.equal(newest.status, 200);
   assert.deepEqual(newest.data.pagination, { total: 11, page: 1, totalPages: 2, perPage: 10 });
