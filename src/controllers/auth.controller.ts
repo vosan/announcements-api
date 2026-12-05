@@ -20,7 +20,7 @@ function withRefreshLock<T>(userId: number, change: (tx: Prisma.TransactionClien
   }, { isolationLevel: "ReadCommitted" });
 }
 
-export async function register(_req: Request, res: Response) {
+export async function register(req: Request, res: Response) {
   const { username, email, password, name }: RegisterInput = res.locals.body;
   const conflict = "Username or email already taken";
   const existing = await prisma.user.findFirst({
@@ -48,10 +48,11 @@ export async function register(_req: Request, res: Response) {
     throw error;
   });
 
+  req.log.info({ userId: result.user.id }, "User registered");
   res.status(201).json(result);
 }
 
-export async function login(_req: Request, res: Response) {
+export async function login(req: Request, res: Response) {
   const { username, password }: LoginInput = res.locals.body;
   const record = await prisma.user.findUnique({
     where: { username },
@@ -70,6 +71,7 @@ export async function login(_req: Request, res: Response) {
     create: { userId: user.id, token: tokens.refreshToken },
     update: { token: tokens.refreshToken },
   }));
+  req.log.info({ userId: user.id }, "User signed in");
   res.json({ user, ...tokens });
 }
 

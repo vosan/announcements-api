@@ -41,6 +41,7 @@ const profile = registry.register("Profile", user.extend({ createdAt: z.iso.date
 
 const announcement = registry.register("Announcement", announcementBody.extend({
   id: z.int(),
+  imageUrl: z.url().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   user,
@@ -71,6 +72,20 @@ function body(schema: z.ZodType) {
   return { required: true, content: json(schema) };
 }
 
+const photo = z.string().openapi({ format: "binary" }).optional();
+const announcementForm = announcementBody.extend({ photo });
+const announcementPatchForm = announcementBody.partial().extend({ photo }).meta({ minProperties: 1 });
+
+function announcementWriteBody(jsonSchema: z.ZodType, formSchema: z.ZodType) {
+  return {
+    required: true,
+    content: {
+      ...json(jsonSchema),
+      "multipart/form-data": { schema: formSchema },
+    },
+  };
+}
+
 function response(description: string, schema: z.ZodType) {
   return { description, content: json(schema) };
 }
@@ -79,6 +94,14 @@ const badRequest = response("Validation failed", validationError);
 const unauthorized = response("Missing or invalid credentials", error);
 const notFound = response("Resource not found", error);
 const forbidden = response("Access denied", error);
+const rateLimited = response("Too many requests, please try again later", error);
+const photoErrors = {
+  400: response("Invalid announcement fields or multipart data", z.union([validationError, error])),
+  413: response("Photo exceeds 5 MiB", error),
+  415: response("Unsupported photo type", error),
+  502: response("Cloudinary upload failed", error),
+  503: response("Photo uploads are unavailable", error),
+};
 
 registry.registerPath({
   method: "post",
@@ -87,6 +110,7 @@ registry.registerPath({
   summary: "Register a user",
   request: { body: body(registerBody) },
   responses: {
+    429: rateLimited,
     201: response("User registered", authResult),
     400: badRequest,
     409: response("Username or email already taken", error),
@@ -100,6 +124,7 @@ registry.registerPath({
   summary: "Sign in and replace the previous refresh token",
   request: { body: body(loginBody) },
   responses: {
+    429: rateLimited,
     200: response("Signed in", authResult),
     400: badRequest,
     401: unauthorized,
@@ -113,6 +138,7 @@ registry.registerPath({
   summary: "Exchange a refresh token for a new token pair",
   request: { body: body(refreshBody) },
   responses: {
+    429: rateLimited,
     200: response("Tokens refreshed", tokens),
     400: badRequest,
     401: unauthorized,
@@ -126,6 +152,7 @@ registry.registerPath({
   security,
   summary: "Revoke the current user's refresh token",
   responses: {
+    429: rateLimited,
     204: { description: "Signed out" },
     401: unauthorized,
   },
@@ -138,6 +165,7 @@ registry.registerPath({
   security,
   summary: "Get the current user's profile",
   responses: {
+    429: rateLimited,
     200: response("User profile", profile),
     401: unauthorized,
     404: notFound,
@@ -176,10 +204,10 @@ registry.registerPath({
   tags: announcements,
   security,
   summary: "Create an announcement",
-  request: { body: body(announcementBody) },
+  request: { body: announcementWriteBody(announcementBody, announcementForm) },
   responses: {
+    ...photoErrors,
     201: response("Announcement created", announcement),
-    400: badRequest,
     401: unauthorized,
   },
 });
@@ -189,14 +217,14 @@ registry.registerPath({
   path: "/announcements/{id}",
   tags: announcements,
   security,
-  summary: "Update one or more fields on your announcement",
+  summary: "Update one or more fields or the photo on your announcement",
   request: {
     params: announcementParams,
-    body: body(announcementPatch.meta({ minProperties: 1 })),
+    body: announcementWriteBody(announcementPatch.meta({ minProperties: 1 }), announcementPatchForm),
   },
   responses: {
+    ...photoErrors,
     200: response("Announcement updated", announcement),
-    400: badRequest,
     401: unauthorized,
     403: forbidden,
     404: notFound,

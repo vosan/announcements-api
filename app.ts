@@ -1,8 +1,9 @@
 import "dotenv/config";
-import app from "./src/app.ts";
+import { createApp } from "./src/app.ts";
+import logger from "./src/logger.ts";
 
 const port = Number(process.env.PORT || 3000);
 
-app.listen(port, () => {
-  console.log(`Announcements API listening on port ${port}`);
+createApp().listen(port, () => {
+  logger.info({ port }, "Announcements API listening");
 });

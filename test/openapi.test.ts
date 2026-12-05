@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { apiFixture } from "./fixture.ts";
 
 const { request } = apiFixture();
@@ -55,4 +55,19 @@ test("Swagger serves the documentation and lists all ten routes", async () => {
   assert.equal(listQuery.find(({ name }: { name: string }) => name === "sort").schema.default, "newest");
   const patchSchema = paths["/announcements/{id}"].patch.requestBody.content["application/json"].schema;
   assert.equal(patchSchema.minProperties, 1);
+
+  for (const [path, methods] of Object.entries(routes)) {
+    if (!path.startsWith("/auth/")) continue;
+    for (const method of Object.keys(methods)) assert.ok(paths[path][method].responses[429]);
+  }
+
+  const createForm = paths["/announcements"].post.requestBody.content["multipart/form-data"].schema;
+  const patchForm = paths["/announcements/{id}"].patch.requestBody.content["multipart/form-data"].schema;
+  for (const schema of [createForm, patchForm]) {
+    assert.deepEqual(schema.properties.photo, { type: "string", format: "binary" });
+  }
+  assert.deepEqual(createForm.required.sort(), ["category", "description", "price", "title"]);
+  assert.equal(patchForm.required, undefined);
+  assert.equal(patchForm.minProperties, 1);
+  assert.equal(components.schemas.Announcement.properties.imageUrl.nullable, true);
 });

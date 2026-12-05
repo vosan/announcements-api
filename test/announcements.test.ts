@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { apiFixture } from "./fixture.ts";
 
 const { request, register, prefix } = apiFixture();
@@ -38,7 +38,7 @@ test("create and detail return the authenticated author and validate input", asy
   }, owner.accessToken);
   assert.equal(created.status, 201);
   const { id, createdAt, updatedAt, ...data } = created.data;
-  assert.deepEqual(data, { ...details, user: owner.user });
+  assert.deepEqual(data, { ...details, imageUrl: null, user: owner.user });
   assert.ok(Number.isFinite(Date.parse(createdAt)));
   assert.ok(Number.isFinite(Date.parse(updatedAt)));
 

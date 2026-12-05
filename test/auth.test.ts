@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { apiFixture, testSecret } from "./fixture.ts";

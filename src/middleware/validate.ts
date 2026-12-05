@@ -1,12 +1,17 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import type { ZodType } from "zod";
 
 type Source = "body" | "params" | "query";
 
-function validate(source: Source, schema: ZodType): RequestHandler {
-  return (req, res, next) => {
+function validate(
+  source: Source,
+  schema: ZodType,
+  onInvalid?: (req: Request) => Promise<void>,
+): RequestHandler {
+  return async (req, res, next) => {
     const result = schema.safeParse(req[source]);
     if (!result.success) {
+      await onInvalid?.(req);
       res.status(400).json({
         error: "Validation failed",
         details: {
@@ -21,6 +26,7 @@ function validate(source: Source, schema: ZodType): RequestHandler {
   };
 }
 
-export const validateBody = (schema: ZodType) => validate("body", schema);
+export const validateBody = (schema: ZodType, onInvalid?: (req: Request) => Promise<void>) =>
+  validate("body", schema, onInvalid);
 export const validateParams = (schema: ZodType) => validate("params", schema);
 export const validateQuery = (schema: ZodType) => validate("query", schema);
